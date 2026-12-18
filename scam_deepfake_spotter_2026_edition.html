@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scam & Deepfake Spotter (2026 Edition) — Nighthade Labs</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            nightshade: {
+              950: '#070a12',
+              900: '#0f1629',
+              800: '#17213d',
+              accent: '#38bdf8',
+              danger: '#f43f5e',
+              safe: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #070a12;
+      color: #f1f5f9;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Subtle cyber grid background */
+    .cyber-grid {
+      background-image:
+        linear-gradient(to right, rgba(56, 189, 248, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.05) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    /* Swipe card transitions */
+    .card-stage {
+      perspective: 1200px;
+      touch-action: pan-y;
+    }
+
+    .quiz-card {
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      will-change: transform, opacity;
+      user-select: none;
+    }
+
+    .quiz-card.dragging {
+      transition: none;
+      cursor: grabbing;
+    }
+
+    .swipe-left-out {
+      transform: translateX(-130%) rotate(-14deg) !important;
+      opacity: 0 !important;
+      transition: transform 0.35s ease-in, opacity 0.35s ease-in !important;
+    }
+
+    .swipe-right-out {
+      transform: translateX(130%) rotate(14deg) !important;
+      opacity: 0 !important;
+      transition: transform 0.35s ease-in, opacity 0.35s ease-in !important;
+    }
+
+    /* Red flag highlight pulse */
+    .flag-highlight {
+      background-color: rgba(244, 63, 94, 0.22);
+      border-bottom: 2px solid #f43f5e;
+      color: #fecdd3;
+      padding: 0 3px;
+      border-radius: 4px;
+      font-weight: 600;
+      animation: flagPulse 1.6s ease-in-out infinite alternate;
+    }
+
+    .safe-highlight {
+      background-color: rgba(16, 185, 129, 0.18);
+      border-bottom: 2px solid #10b981;
+      color: #a7f3d0;
+      padding: 0 3px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    @keyframes flagPulse {
+      from { background-color: rgba(244, 63, 94, 0.18); }
+      to { background-color: rgba(244, 63, 94, 0.38); }
+    }
+
+    /* Waveform bar animation for AI voice transcripts */
+    .wave-bar {
+      animation: wave 1.1s ease-in-out infinite alternate;
+    }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.45s; }
+    .wave-bar:nth-child(5) { animation-delay: 0.6s; }
+    .wave-bar:nth-child(6) { animation-delay: 0.2s; }
+    .wave-bar:nth-child(7) { animation-delay: 0.5s; }
+
+    @keyframes wave {
+      0% { height: 6px; }
+      100% { height: 26px; }
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #070a12; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+  </style>
+</head>
+<body class="cyber-grid min-h-screen flex flex-col justify-between">
+
+  <!-- Toast / Message Box (Never use alert()) -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div class="bg-slate-800 border border-sky-400/50 text-sky-100 px-4 py-2.5 rounded-xl shadow-2xl text-sm font-medium flex items-center gap-2">
+      <svg class="w-4 h-4 text-sky-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z" />
+      </svg>
+      <span id="toastText">Notification</span>
+    </div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="w-full max-w-2xl mx-auto px-4 pt-5 pb-2 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2l7 4v6c0 5-3.5 9.74-7 11-3.5-1.26-7-6-7-11V6l7-4z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-tight">
+          Scam &amp; Deepfake Spotter
+        </h1>
+        <p class="text-[11px] font-medium text-sky-400 tracking-wide uppercase">
+          2026 Edition • Nighthade Labs
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-1.5 text-right">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">High Score</div>
+        <div id="headerHighScore" class="text-xs sm:text-sm font-bold text-emerald-400 font-mono">0%</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main App Container -->
+  <main class="w-full max-w-2xl mx-auto px-4 py-4 flex-1 flex flex-col justify-center">
+
+    <!-- SCREEN 1: INTRO -->
+    <section id="screenIntro" class="bg-slate-900/90 border border-slate-700/70 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold mb-5">
+        <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+        Open Innovation Category
+      </div>
+
+      <h2 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight mb-3 leading-tight">
+        Can you outsmart <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-400 to-rose-400">2026's AI scams</span>?
+      </h2>
+      <p class="text-slate-300 text-sm sm:text-base leading-relaxed mb-6">
+        Inspect 12 realistic digital scenarios—urgent bank SMS alerts, fake delivery links, AI-cloned voice transcripts, and spoofed WhatsApp forwards. Swipe or tap <strong class="text-rose-400">Scam</strong> or <strong class="text-emerald-400">Safe</strong> to reveal instant red-flag forensics.
+      </p>
+
+      <!-- Feature pills -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-7">
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 text-center">
+          <div class="text-lg mb-1">💬</div>
+          <div class="text-xs font-semibold text-slate-200">Bank SMS</div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 text-center">
+          <div class="text-lg mb-1">📦</div>
+          <div class="text-xs font-semibold text-slate-200">Fake Links</div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 text-center">
+          <div class="text-lg mb-1">🎙️</div>
+          <div class="text-xs font-semibold text-slate-200">AI Voice</div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3 text-center">
+          <div class="text-lg mb-1">📲</div>
+          <div class="text-xs font-semibold text-slate-200">WhatsApp</div>
+        </div>
+      </div>
+
+      <button id="btnStart" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-[0.98] transition text-white font-bold text-base shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2">
+        Start Threat Assessment (12 Cases)
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+        </svg>
+      </button>
+
+      <div class="mt-5 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+        <span>Developed by <strong class="text-slate-200">Nighthade Labs</strong> • Open Innovation</span>
+        <span>Swipe Left = Scam &nbsp;|&nbsp; Swipe Right = Safe</span>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: QUIZ -->
+    <section id="screenQuiz" class="hidden flex-col gap-4">
+      <!-- Progress & Score Strip -->
+      <div class="flex items-center justify-between text-xs font-semibold text-slate-400 px-1">
+        <div class="flex items-center gap-2">
+          <span id="levelBadge" class="px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-300 border border-sky-500/30 font-bold tracking-wider">LVL 1</span>
+          <span id="progressLabel">CASE 1 OF 12</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="streakBadge" class="hidden px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">🔥 0 Streak</span>
+          <span id="liveScore" class="font-mono text-sky-400">SCORE: 0/0</span>
+        </div>
+      </div>
+      <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div id="progressBar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-500 transition-all duration-300 rounded-full" style="width: 8%;"></div>
+      </div>
+
+      <!-- Swipeable Card Stage -->
+      <div class="card-stage relative w-full min-h-[340px] sm:min-h-[370px] flex items-stretch">
+        <!-- Swipe Indicator Overlays -->
+        <div id="stampScam" class="pointer-events-none opacity-0 absolute top-6 right-6 z-20 border-4 border-rose-500 text-rose-500 font-extrabold text-2xl px-4 py-1 rounded-xl rotate-12 tracking-widest bg-slate-950/60">
+          SCAM
+        </div>
+        <div id="stampSafe" class="pointer-events-none opacity-0 absolute top-6 left-6 z-20 border-4 border-emerald-500 text-emerald-500 font-extrabold text-2xl px-4 py-1 rounded-xl -rotate-12 tracking-widest bg-slate-950/60">
+          SAFE
+        </div>
+
+        <!-- Active Quiz Card -->
+        <div id="quizCard" class="quiz-card w-full bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col justify-between cursor-grab">
+          <!-- Card Meta -->
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <div class="flex items-center gap-2">
+                <span id="cardIcon" class="w-9 h-9 rounded-xl bg-slate-800 flex items-center justify-center text-lg">💬</span>
+                <div>
+                  <div id="cardChannel" class="text-xs font-bold uppercase tracking-wider text-sky-400">SMS Alert</div>
+                  <div id="cardSender" class="text-xs sm:text-sm font-mono text-slate-300 break-all">VK-HDFCBK</div>
+                </div>
+              </div>
+              <span id="cardTime" class="text-[11px] font-mono text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-lg shrink-0">Just now</span>
+            </div>
+
+            <!-- Optional AI Voice Waveform -->
+            <div id="voiceWaveform" class="hidden mb-4 bg-slate-950/80 border border-slate-800 rounded-2xl p-3 flex items-center gap-3">
+              <div class="w-9 h-9 rounded-full bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5a3 3 0 003 3z"/><path d="M19 11a1 1 0 10-2 0 5 5 0 01-10 0 1 1 0 10-2 0 7 7 0 006 6.92V21H9a1 1 0 100 2h6a1 1 0 100-2h-2v-3.08A7 7 0 0019 11z"/></svg>
+              </div>
+              <div class="flex items-center gap-1 h-7">
+                <div class="wave-bar w-1 bg-sky-400 rounded-full"></div>
+                <div class="wave-bar w-1 bg-indigo-400 rounded-full"></div>
+                <div class="wave-bar w-1 bg-sky-400 rounded-full"></div>
+                <div class="wave-bar w-1 bg-rose-400 rounded-full"></div>
+                <div class="wave-bar w-1 bg-indigo-400 rounded-full"></div>
+                <div class="wave-bar w-1 bg-sky-400 rounded-full"></div>
+                <div class="wave-bar w-1 bg-sky-400 rounded-full"></div>
+              </div>
+              <span class="text-[11px] font-mono text-slate-400 ml-auto">00:18 • Transcript</span>
+            </div>
+
+            <!-- Message Body -->
+            <div class="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-4 sm:p-5 text-sm sm:text-base text-slate-100 leading-relaxed whitespace-pre-line font-normal" id="cardMessage">
+              Message content goes here...
+            </div>
+
+            <!-- Optional Link Preview Box -->
+            <div id="linkBox" class="hidden mt-3 bg-slate-800/60 border border-slate-700/80 rounded-xl p-3 flex items-center gap-2.5">
+              <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5m6.156-1.5a4 4 0 015.656 0l1.5 1.5a4 4 0 01-5.656 5.656l-1.5-1.5" />
+              </svg>
+              <span id="linkText" class="font-mono text-xs sm:text-sm text-sky-300 break-all"></span>
+            </div>
+          </div>
+
+          <!-- Hint bar -->
+          <div class="mt-4 pt-3 border-t border-slate-800/70 flex items-center justify-between text-[11px] text-slate-400">
+            <span>Inspect sender, URL &amp; tone carefully</span>
+            <span class="hidden sm:inline font-mono">Keys: ← Scam | → Safe</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Decision Buttons -->
+      <div id="decisionControls" class="grid grid-cols-2 gap-3 sm:gap-4">
+        <button id="btnScam" class="py-4 px-5 rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border-2 border-rose-500/60 text-rose-300 font-extrabold text-base sm:text-lg tracking-wide active:scale-95 transition flex items-center justify-center gap-2 shadow-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86l-7.1 12.26A2 2 0 004.91 19h14.18a2 2 0 001.72-2.88l-7.1-12.26a2 2 0 00-3.42 0z" />
+          </svg>
+          SCAM
+        </button>
+        <button id="btnSafe" class="py-4 px-5 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border-2 border-emerald-500/60 text-emerald-300 font-extrabold text-base sm:text-lg tracking-wide active:scale-95 transition flex items-center justify-center gap-2 shadow-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          SAFE
+        </button>
+      </div>
+
+      <!-- Instant Forensic Feedback Panel (Hidden until answered) -->
+      <div id="feedbackPanel" class="hidden bg-slate-900 border rounded-3xl p-5 shadow-2xl space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div id="feedbackIcon" class="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"></div>
+            <div>
+              <h3 id="feedbackVerdict" class="text-base sm:text-lg font-extrabold text-white">Correct!</h3>
+              <p id="feedbackTruth" class="text-xs font-semibold uppercase tracking-wider text-slate-400">This was a SCAM</p>
+            </div>
+          </div>
+          <span id="feedbackCategory" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700 shrink-0">Urgency Trap</span>
+        </div>
+
+        <p id="feedbackExplanation" class="text-sm text-slate-300 leading-relaxed"></p>
+
+        <!-- Red Flags / Green Flags List -->
+        <div id="feedbackFlags" class="flex flex-wrap gap-2"></div>
+
+        <button id="btnNext" class="w-full py-3.5 px-5 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] transition text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2">
+          Next Case
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: RESULTS -->
+    <section id="screenResults" class="hidden bg-slate-900/95 border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-semibold mb-4">
+        Threat Assessment Complete
+      </div>
+
+      <h2 id="resultRank" class="text-2xl sm:text-3xl font-extrabold text-white mb-1">Cyber Sentinel</h2>
+      <p id="resultSub" class="text-sm text-slate-400 mb-6">You spotted 10 out of 12 scams &amp; deepfakes.</p>
+
+      <!-- Score Ring Display -->
+      <div class="w-36 h-36 mx-auto rounded-full bg-slate-950 border-4 border-sky-500/50 flex flex-col items-center justify-center mb-6 shadow-xl shadow-sky-500/10">
+        <span id="resultPercent" class="text-4xl font-extrabold font-mono text-white">83%</span>
+        <span class="text-[11px] uppercase tracking-widest text-sky-400 font-semibold mt-0.5">Street-Smart</span>
+      </div>
+
+      <!-- Metrics Grid -->
+      <div class="grid grid-cols-3 gap-2.5 mb-6 text-center">
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Correct</div>
+          <div id="statCorrect" class="text-lg font-bold font-mono text-emerald-400">10/12</div>
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Best Streak</div>
+          <div id="statStreak" class="text-lg font-bold font-mono text-amber-400">5</div>
+        </div>
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">All-Time Best</div>
+          <div id="statHighScore" class="text-lg font-bold font-mono text-sky-400">83%</div>
+        </div>
+      </div>
+
+      <!-- Missed Cases Breakdown -->
+      <div id="missedSummaryBox" class="hidden text-left bg-slate-950/70 border border-slate-800 rounded-2xl p-4 mb-6">
+        <div class="text-xs font-bold uppercase tracking-wider text-rose-400 mb-2">Cases to Review</div>
+        <ul id="missedList" class="space-y-2 text-xs sm:text-sm text-slate-300"></ul>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btnShare" class="py-3.5 px-5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-95 transition text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          Share Cyber Score
+        </button>
+        <button id="btnRestart" class="py-3.5 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 transition text-white font-bold text-sm border border-slate-700">
+          Play Again
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: LEVEL UNLOCKED INTERSTITIAL -->
+    <section id="screenLevelUp" class="hidden bg-slate-900/95 border border-indigo-500/60 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+      <div id="levelUpBadge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-xs font-bold uppercase tracking-wider mb-4">
+        Level Unlocked
+      </div>
+      <h2 id="levelUpTitle" class="text-2xl sm:text-3xl font-extrabold text-white mb-2">Level 2: Hard Mode</h2>
+      <p id="levelUpDesc" class="text-sm sm:text-base text-slate-300 leading-relaxed mb-6">
+        You crushed Level 1! Ready for 7 subtler, harder 2026 cyber traps?
+      </p>
+      <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mb-6 flex items-center justify-around">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Prev Level</div>
+          <div id="levelUpPrevScore" class="text-lg font-bold font-mono text-emerald-400">10/12</div>
+        </div>
+        <div class="h-8 w-px bg-slate-800"></div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Next Stage</div>
+          <div id="levelUpNextCount" class="text-lg font-bold font-mono text-sky-400">7 Cases</div>
+        </div>
+      </div>
+      <button id="btnContinueLevel" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-500 to-rose-500 hover:from-indigo-400 hover:to-rose-400 active:scale-[0.98] transition text-white font-extrabold text-base shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2">
+        Start Next Level
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+        </svg>
+      </button>
+    </section>
+
+  </main>
+
+  <!-- Footer Attribution -->
+  <footer class="w-full max-w-2xl mx-auto px-4 py-4 text-center text-xs text-slate-500">
+    <p>
+      Developed by <strong class="text-slate-300">Nighthade Labs</strong> under the <strong class="text-sky-400">Open Innovation</strong> category.
+    </p>
+    <p class="mt-1 text-[11px] text-slate-600">
+      Client-side simulation • Scores saved locally on your device.
+    </p>
+  </footer>
+
+  <!-- App Logic & State Machine -->
+  <script>
+    /**
+     * Curated 12 Scenarios for Scam & Deepfake Spotter (2026 Edition)
+     * Developed by Nighthade Labs under the Open Innovation category.
+     */
+    const SCENARIOS = [
+      {
+        id: 1,
+        channel: 'SMS Alert',
+        icon: '💬',
+        sender: '+91-98204-11920',
+        time: '2 mins ago',
+        isScam: true,
+        category: 'Urgency Trap',
+        text: 'URGENT: Your HDFC Bank account has been SUSPENDED due to incomplete KYC. Update immediately within 2 hours or ₹45,000 will be frozen.',
+        highlightedText: '<span class="flag-highlight">URGENT:</span> Your HDFC Bank account has been <span class="flag-highlight">SUSPENDED</span> due to incomplete KYC. Update <span class="flag-highlight">immediately within 2 hours</span> or ₹45,000 will be frozen.',
+        link: 'http://hdfc-kyc-verify2026.xyz/login',
+        highlightedLink: '<span class="flag-highlight">http://hdfc-kyc-verify2026.xyz</span>/login',
+        isVoice: false,
+        flags: ['Personal mobile number', 'Extreme urgency (2 hrs)', 'Suspicious .xyz domain', 'No HTTPS'],
+        explanation: 'Real banks send SMS from official registered header IDs (like VK-HDFCBK), never personal 10-digit numbers, and never link to insecure .xyz domains.'
+      },
+      {
+        id: 2,
+        channel: 'AI Voice Transcript',
+        icon: '🎙️',
+        sender: 'Unknown Number (Spoofed ID)',
+        time: 'Just now',
+        isScam: true,
+        category: 'AI Voice Clone',
+        text: '"Hey, it’s me! My phone got dropped in water and I’m calling from a friend’s number. I’m stuck at the ER and need ₹18,500 on this UPI ID right now—please don’t call Mom yet, just send it!"',
+        highlightedText: '"Hey, it’s me! My phone got dropped in water and <span class="flag-highlight">I’m calling from a friend’s number</span>. I’m stuck at the ER and <span class="flag-highlight">need ₹18,500 on this UPI ID right now</span>—<span class="flag-highlight">please don’t call Mom yet</span>, just send it!"',
+        link: '',
+        highlightedLink: '',
+        isVoice: true,
+        flags: ['Emotional panic pressure', 'Secrecy request', 'New number excuse', 'AI-clonable short script'],
+        explanation: '2026 voice-cloning scams need only 3 seconds of social media audio to mimic a relative. Always hang up and call them back on their saved number, or ask a private family safe-word.'
+      },
+      {
+        id: 3,
+        channel: 'Official SMS',
+        icon: '🔐',
+        sender: 'AX-UIDAI',
+        time: '10:14 AM',
+        isScam: false,
+        category: 'Legitimate OTP',
+        text: '148920 is the OTP for your Aadhaar authentication request. Valid for 10 mins. Do NOT share this OTP with anyone. UIDAI never asks for OTP over call or SMS.',
+        highlightedText: '148920 is the OTP for your Aadhaar authentication request. Valid for 10 mins. <span class="safe-highlight">Do NOT share this OTP with anyone.</span> UIDAI never asks for OTP over call or SMS.',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Official sender header', 'Zero external links', 'Explicit safety warning', 'No threat or urgency'],
+        explanation: 'This is a standard, legitimate OTP message. It has no clickable phishing links, uses an official sender header, and explicitly warns you not to share the code.'
+      },
+      {
+        id: 4,
+        channel: 'Delivery SMS',
+        icon: '📦',
+        sender: 'IM-BLUDRT',
+        time: '14 mins ago',
+        isScam: true,
+        category: 'Domain Typo',
+        text: 'Your parcel #BD90412 could not be delivered due to an incomplete house number. Pay ₹25 redelivery fee to avoid return to sender.',
+        highlightedText: 'Your parcel #BD90412 could not be delivered due to an incomplete house number. <span class="flag-highlight">Pay ₹25 redelivery fee</span> to avoid return to sender.',
+        link: 'https://bluedarrt-express.top/pay',
+        highlightedLink: 'https://<span class="flag-highlight">bluedarrt-express.top</span>/pay',
+        isVoice: false,
+        flags: ['Typosquatted domain (bluedarrt)', 'Fake .top TLD', 'Micro-fee bait (₹25)'],
+        explanation: 'Notice the extra "r" in "bluedarrt-express.top". Scammers charge a tiny ₹25 fee just to harvest your full debit/credit card details and CVV.'
+      },
+      {
+        id: 5,
+        channel: 'WhatsApp Forward',
+        icon: '📲',
+        sender: 'Forwarded many times',
+        time: 'Yesterday',
+        isScam: true,
+        category: 'Spoofed Forward',
+        text: 'GOVT OF INDIA 2026 Digital Subsidy! Every smartphone user gets ₹5,000 FREE recharge for New Year. Already claimed by 4 lakh people! Tap below before server closes tonight:',
+        highlightedText: 'GOVT OF INDIA 2026 Digital Subsidy! Every smartphone user gets <span class="flag-highlight">₹5,000 FREE recharge</span> for New Year. <span class="flag-highlight">Already claimed by 4 lakh people!</span> Tap below <span class="flag-highlight">before server closes tonight:</span>',
+        link: 'https://india-subsidy-2026.club/claim',
+        highlightedLink: 'https://<span class="flag-highlight">india-subsidy-2026.club</span>/claim',
+        isVoice: false,
+        flags: ['Forwarded many times tag', 'Too good to be true', 'Fake .club govt domain', 'Artificial deadline'],
+        explanation: 'Government schemes in India are always hosted on .gov.in or .nic.in domains—never on .club links forwarded on WhatsApp.'
+      },
+      {
+        id: 6,
+        channel: 'Email Notice',
+        icon: '✉️',
+        sender: 'security@github.com',
+        time: '2 hours ago',
+        isScam: false,
+        category: 'Security Alert',
+        text: 'A new passkey was added to your account from Chrome on Windows. If this was you, no action is required. If not, visit Settings > Security directly in your browser to revoke it.',
+        highlightedText: 'A new passkey was added to your account from Chrome on Windows. <span class="safe-highlight">If this was you, no action is required.</span> If not, <span class="safe-highlight">visit Settings > Security directly</span> in your browser to revoke it.',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Exact official domain', 'No forced phishing link', 'Calm, factual tone'],
+        explanation: 'Legitimate security alerts tell you to navigate directly to your account settings rather than pressuring you to click an emergency reset link.'
+      },
+      {
+        id: 7,
+        channel: 'Bank Debit Alert',
+        icon: '💳',
+        sender: 'JD-ICICIB',
+        time: '5 mins ago',
+        isScam: false,
+        category: 'Transaction Alert',
+        text: 'Acct XX4821 debited for Rs 1,249.00 on 18-Dec-26; UPI Ref 635291044812. If not done by you, call 1800-1080 or block via iMobile app immediately.',
+        highlightedText: 'Acct XX4821 debited for Rs 1,249.00 on 18-Dec-26; UPI Ref 635291044812. If not done by you, <span class="safe-highlight">call 1800-1080 or block via iMobile app</span> immediately.',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Masked account digits', 'Official toll-free number', 'No suspicious link'],
+        explanation: 'This is a standard transaction confirmation. It references your masked account number and directs you to the official app/toll-free line instead of a shady URL.'
+      },
+      {
+        id: 8,
+        channel: 'WhatsApp DM',
+        icon: '💼',
+        sender: '+44 7400 928110 (International)',
+        time: '11:30 AM',
+        isScam: true,
+        category: 'Task Job Scam',
+        text: 'Hello! I am HR from Google India. Earn ₹3,000 to ₹8,000 daily working 20 mins/day by liking YouTube videos and rating hotels. Zero experience needed! Reply YES to get ₹150 instant bonus.',
+        highlightedText: 'Hello! <span class="flag-highlight">I am HR from Google India.</span> Earn <span class="flag-highlight">₹3,000 to ₹8,000 daily working 20 mins/day</span> by liking YouTube videos. <span class="flag-highlight">Reply YES to get ₹150 instant bonus.</span>',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Foreign number for local HR', 'Unrealistic daily pay', 'Small upfront bait (₹150)'],
+        explanation: 'Classic "Task Scam": scammers pay you ₹150 at first to gain trust, then lure you into Telegram groups where you must deposit thousands to "unlock" bigger tasks.'
+      },
+      {
+        id: 9,
+        channel: 'AI Voice Transcript',
+        icon: '⚖️',
+        sender: 'Automated IVR Call',
+        time: '18 mins ago',
+        isScam: true,
+        category: 'Digital Arrest Scam',
+        text: '"This is Mumbai Cyber Crime Branch. A FedEx parcel containing illegal passports was seized under your Aadhaar ID. Stay on this Skype video call for Digital Arrest verification or face immediate jail."',
+        highlightedText: '"This is Mumbai Cyber Crime Branch. A FedEx parcel containing illegal passports was seized under your Aadhaar ID. <span class="flag-highlight">Stay on this Skype video call for Digital Arrest</span> verification or <span class="flag-highlight">face immediate jail.</span>"',
+        link: '',
+        highlightedLink: '',
+        isVoice: true,
+        flags: ['"Digital Arrest" is fake', 'Skype/Video interrogation', 'Fear & isolation tactic'],
+        explanation: 'There is NO such thing as a "Digital Arrest" under Indian law. Police and courts never conduct arrests or demand bail transfers over Skype or WhatsApp video calls.'
+      },
+      {
+        id: 10,
+        channel: 'Courier Update',
+        icon: '🚚',
+        sender: 'VK-AMZNIN',
+        time: '1:05 PM',
+        isScam: false,
+        category: 'Delivery Update',
+        text: 'Out for delivery: Your Amazon order (ending in 4429) will arrive today by 8 PM. Share delivery OTP 4912 only at the time of handover.',
+        highlightedText: 'Out for delivery: Your Amazon order (ending in 4429) will arrive today by 8 PM. <span class="safe-highlight">Share delivery OTP 4912 only at the time of handover.</span>',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Official sender ID', 'No payment link', 'Clear handover instruction'],
+        explanation: 'Genuine delivery notifications give you an order number and a handover OTP—they never demand an extra redelivery fee over a third-party link.'
+      },
+      {
+        id: 11,
+        channel: 'Email Invoice',
+        icon: '🧾',
+        sender: 'billing@micros0ft-renew.net',
+        time: '42 mins ago',
+        isScam: true,
+        category: 'Subtle Domain Typo',
+        text: 'Thank you! Your Microsoft 365 Enterprise Plan ($499.00) has auto-renewed today. If you did NOT authorize this charge, call our refund desk immediately to cancel.',
+        highlightedText: 'Thank you! Your Microsoft 365 Enterprise Plan (<span class="flag-highlight">$499.00) has auto-renewed today</span>. If you did NOT authorize this charge, <span class="flag-highlight">call our refund desk immediately</span> to cancel.',
+        link: 'Sender: billing@micros0ft-renew.net',
+        highlightedLink: 'Sender: billing@<span class="flag-highlight">micros0ft</span>-renew.net (zero instead of "o")',
+        isVoice: false,
+        flags: ['Homoglyph typo (0 for o)', 'Fake high-value charge', 'Callback refund trap'],
+        explanation: 'Look closely at the sender: "micros0ft" uses the digit zero (0) instead of the letter "o". Scammers hope panic over a $499 charge makes you call their fake refund desk.'
+      },
+      {
+        id: 12,
+        channel: 'UPI App Notice',
+        icon: '💸',
+        sender: 'NPCI / Bank App',
+        time: 'Yesterday',
+        isScam: false,
+        category: 'Security Reminder',
+        text: 'Reminder: You NEVER need to enter your UPI PIN to receive money. Enter your UPI PIN only when you are sending money from your account.',
+        highlightedText: 'Reminder: <span class="safe-highlight">You NEVER need to enter your UPI PIN to receive money.</span> Enter your UPI PIN only when you are sending money from your account.',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Accurate security rule', 'No external URL', 'No demand for action'],
+        explanation: 'This is a genuine cyber-safety reminder. Anyone sending you a "collect request" and asking for your UPI PIN to "receive" a refund or OLX payment is scamming you.'
+      }
+    ];
+
+    /**
+     * LEVEL 2: HARD (7 subtler scenarios)
+     */
+    const LEVEL_2_SCENARIOS = [
+      {
+        id: 101,
+        channel: 'Corporate Slack DM',
+        icon: '💬',
+        sender: 'Rohan Mehta (VP Finance)',
+        time: '3 mins ago',
+        isScam: true,
+        category: 'Executive Spear-Phish',
+        text: 'Quick favor—I’m boarding a flight to Singapore. Can you buy 4 Apple Store e-gift cards (₹10,000 each) for a client appreciation demo and DM me the codes? I’ll reimburse via Concur tonight.',
+        highlightedText: 'Quick favor—<span class="flag-highlight">I’m boarding a flight to Singapore</span>. Can you <span class="flag-highlight">buy 4 Apple Store e-gift cards (₹10,000 each)</span> and <span class="flag-highlight">DM me the codes</span>? I’ll reimburse via Concur tonight.',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Unreachable excuse (flight)', 'Gift card code request', 'Bypassing normal procurement'],
+        explanation: 'Classic CEO/VP impersonation. Real executives never ask employees to purchase e-gift cards and send codes over DM.'
+      },
+      {
+        id: 102,
+        channel: 'FASTag Alert',
+        icon: '🚗',
+        sender: 'NHAI-FASTag',
+        time: '12 mins ago',
+        isScam: true,
+        category: 'Lookalike Domain',
+        text: 'Your vehicle MH12-DE-4490 FASTag balance is low (₹18). Recharge now to avoid double toll penalty at the next plaza.',
+        highlightedText: 'Your vehicle MH12-DE-4490 FASTag balance is low (₹18). <span class="flag-highlight">Recharge now to avoid double toll penalty</span> at the next plaza.',
+        link: 'https://fastag-nhai.recharge-portal.in/pay',
+        highlightedLink: 'https://fastag-nhai.<span class="flag-highlight">recharge-portal.in</span>/pay',
+        isVoice: false,
+        flags: ['Subdomain trickery (fastag-nhai)', 'Real domain is recharge-portal.in', 'Penalty urgency'],
+        explanation: 'Putting "fastag-nhai" before the dot makes it a subdomain. The actual site owner is "recharge-portal.in", not NHAI.'
+      },
+      {
+        id: 103,
+        channel: 'AI Voice Note',
+        icon: '🎙️',
+        sender: 'Saved Contact (WhatsApp)',
+        time: 'Just now',
+        isScam: true,
+        category: 'Cloned Voice Note',
+        text: '"Hey bro, busy in a meeting so sending a voice note. My UPI limit is maxed out for the day—can you transfer ₹24,000 to my vendor’s QR code? I’ll send it back by 6 PM."',
+        highlightedText: '"Hey bro, <span class="flag-highlight">busy in a meeting so sending a voice note</span>. My UPI limit is maxed out—<span class="flag-highlight">transfer ₹24,000 to my vendor’s QR code?</span>"',
+        link: '',
+        highlightedLink: '',
+        isVoice: true,
+        flags: ['Hijacked WhatsApp account', 'Third-party vendor QR', 'Cloned voice avoids live call'],
+        explanation: 'Even if it comes from a saved contact and sounds like your friend, scammers hijack WhatsApp accounts and use AI voice notes to avoid live questions.'
+      },
+      {
+        id: 104,
+        channel: 'Google Security',
+        icon: '🛡️',
+        sender: 'no-reply@accounts.google.com',
+        time: '1 hour ago',
+        isScam: false,
+        category: 'Legitimate Notice',
+        text: 'Security alert: You allowed "Notion Calendar" access to some of your Google Account data. You can review or remove access anytime at myaccount.google.com/permissions.',
+        highlightedText: 'Security alert: You allowed "Notion Calendar" access. You can review or remove access anytime at <span class="safe-highlight">myaccount.google.com/permissions</span>.',
+        link: 'https://myaccount.google.com/permissions',
+        highlightedLink: 'https://<span class="safe-highlight">myaccount.google.com</span>/permissions',
+        isVoice: false,
+        flags: ['Exact official Google domain', 'Clear factual notification', 'Zero panic tactics'],
+        explanation: 'Both the sender and the link belong to the exact official google.com domain, with calm, informational language.'
+      },
+      {
+        id: 105,
+        channel: 'Income Tax Email',
+        icon: '📄',
+        sender: 'refunds@incometax-gov-in.org',
+        time: '25 mins ago',
+        isScam: true,
+        category: 'TLD Spoofing',
+        text: 'Your AY 2026-27 Income Tax refund of ₹14,820 is approved. Submit your net-banking credentials within 48 hours to credit your account.',
+        highlightedText: 'Your AY 2026-27 Income Tax refund of ₹14,820 is approved. <span class="flag-highlight">Submit your net-banking credentials</span> within 48 hours.',
+        link: 'https://incometax-gov-in.org/refund-claim',
+        highlightedLink: 'https://<span class="flag-highlight">incometax-gov-in.org</span>/refund-claim',
+        isVoice: false,
+        flags: ['Fake .org TLD with hyphens', 'Asks for net-banking password', 'Official govt sites use .gov.in'],
+        explanation: 'Official Indian Income Tax portals end strictly in .gov.in (incometax.gov.in), never hyphens ending in .org, and never ask for net-banking passwords.'
+      },
+      {
+        id: 106,
+        channel: 'GitHub Advisory',
+        icon: '⚙️',
+        sender: 'notifications@github.com',
+        time: '3 hours ago',
+        isScam: false,
+        category: 'Valid Dev Alert',
+        text: 'Dependabot found 1 moderate vulnerability in your repository "nighthade-open-tools". Review the automated pull request directly in your GitHub dashboard.',
+        highlightedText: 'Dependabot found 1 moderate vulnerability. <span class="safe-highlight">Review the automated pull request directly in your GitHub dashboard.</span>',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Authentic sender domain', 'Directs to dashboard', 'No credential harvesting'],
+        explanation: 'Standard developer notification from GitHub with no forced login links or suspicious attachments.'
+      },
+      {
+        id: 107,
+        channel: 'UPI Refund SMS',
+        icon: '💸',
+        sender: 'VM-UPIPAY',
+        time: '8 mins ago',
+        isScam: true,
+        category: 'Collect Request Bait',
+        text: 'You received a cashback reward of ₹1,999 from PhonePe! Tap the link to open your UPI app and enter your 4-digit UPI PIN to accept the deposit.',
+        highlightedText: 'You received a cashback reward of ₹1,999! Tap the link and <span class="flag-highlight">enter your 4-digit UPI PIN to accept the deposit.</span>',
+        link: 'https://phonepe-cashback2026.live/claim',
+        highlightedLink: 'https://<span class="flag-highlight">phonepe-cashback2026.live</span>/claim',
+        isVoice: false,
+        flags: ['UPI PIN asked to RECEIVE money', 'Fake .live domain', 'Cashback lure'],
+        explanation: 'Entering a UPI PIN only ever SENDS money out of your account—it is never required to accept a cashback or deposit.'
+      }
+    ];
+
+    /**
+     * LEVEL 3: ULTRA-HARD (5 advanced 2026 scenarios)
+     */
+    const LEVEL_3_SCENARIOS = [
+      {
+        id: 201,
+        channel: 'Browser Prompt',
+        icon: '🧩',
+        sender: 'Chrome Update Popup',
+        time: 'Just now',
+        isScam: true,
+        category: 'ClickFix / Fake Fix',
+        text: 'Error 0x80070005: Could not render secure PDF. Fix in 5 seconds: Press Win + R, then press Ctrl + V and hit Enter to install the verified Google Root Certificate.',
+        highlightedText: 'Fix in 5 seconds: <span class="flag-highlight">Press Win + R, then press Ctrl + V and hit Enter</span> to install the verified Google Root Certificate.',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['ClickFix social engineering', 'Tricks user into running clipboard script', 'Bypasses browser sandbox'],
+        explanation: 'A major 2025-2026 malware trend called "ClickFix". Websites copy a malicious PowerShell command to your clipboard and trick you into pasting and running it via Win+R.'
+      },
+      {
+        id: 202,
+        channel: 'Deepfake Video Call',
+        icon: '📹',
+        sender: 'Zoom: CFO Emergency Sync',
+        time: '4 mins ago',
+        isScam: true,
+        category: 'Real-Time Deepfake',
+        text: '"Sorry my webcam keeps stuttering, hotel Wi-Fi is terrible. Keep this acquisition wire confidential—don’t mention it in Slack. Move ₹18L to the escrow account I emailed you."',
+        highlightedText: '"Sorry <span class="flag-highlight">my webcam keeps stuttering</span>, hotel Wi-Fi is terrible. <span class="flag-highlight">Keep this confidential—don’t mention it in Slack.</span> Move ₹18L to the escrow account."',
+        link: '',
+        highlightedLink: '',
+        isVoice: true,
+        flags: ['Glitching video excuse', 'Strict channel isolation', 'High-value wire pressure'],
+        explanation: 'Real-time AI face-swap and voice deepfakes often blame "bad Wi-Fi" for artifacts and demand secrecy to stop you from verifying on a secondary channel.'
+      },
+      {
+        id: 203,
+        channel: 'Cloud Billing',
+        icon: '☁️',
+        sender: 'billing@stripe.com',
+        time: '2 hours ago',
+        isScam: false,
+        category: 'Standard Receipt',
+        text: 'Your receipt from Cloudflare, Inc. (#2948-1102) for $20.00 paid on Dec 18, 2026. View invoice details anytime in your Cloudflare dashboard.',
+        highlightedText: 'Your receipt from Cloudflare, Inc. (#2948-1102) for $20.00. <span class="safe-highlight">View invoice details anytime in your Cloudflare dashboard.</span>',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Legitimate Stripe sender', 'No threat of suspension', 'Directs to dashboard'],
+        explanation: 'A normal paid receipt from a trusted billing processor with zero urgency or suspicious links.'
+      },
+      {
+        id: 204,
+        channel: 'OAuth Consent',
+        icon: '🔑',
+        sender: 'apps.internal-docshare.com',
+        time: '1 min ago',
+        isScam: true,
+        category: 'OAuth Token Phish',
+        text: '"PDF-Viewer-Pro" wants permission to: (1) Read & send all emails in your inbox, (2) Manage files across your entire Google Drive, (3) Stay signed in permanently.',
+        highlightedText: '"PDF-Viewer-Pro" wants permission to: <span class="flag-highlight">(1) Read & send all emails</span>, <span class="flag-highlight">(2) Manage all Google Drive files</span>, <span class="flag-highlight">(3) Stay signed in permanently.</span>',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Excessive OAuth scopes', 'Bypasses passwords & 2FA', 'PDF viewer needs zero email access'],
+        explanation: 'Granting excessive OAuth permissions lets attackers hijack your inbox and Drive without ever needing your password or 2FA code.'
+      },
+      {
+        id: 205,
+        channel: 'Hardware Key Alert',
+        icon: '🔐',
+        sender: 'Apple Account',
+        time: 'Yesterday',
+        isScam: false,
+        category: 'Authentic MFA',
+        text: 'Two-factor authentication sign-in requested near Bengaluru, India. Do not share the 6-digit code displayed on your trusted device with anyone.',
+        highlightedText: 'Two-factor authentication sign-in requested near Bengaluru. <span class="safe-highlight">Do not share the 6-digit code displayed on your trusted device with anyone.</span>',
+        link: '',
+        highlightedLink: '',
+        isVoice: false,
+        flags: ['Official device prompt', 'No phishing link', 'Warns against sharing MFA code'],
+        explanation: 'This is a genuine MFA notification. Simply tap "Don’t Allow" on your device if you didn’t initiate the sign-in.'
+      }
+    ];
+
+    const LEVELS = [
+      { level: 1, name: 'Level 1: Standard', scenarios: SCENARIOS, passMin: 9, badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/30' },
+      { level: 2, name: 'Level 2: Hard', scenarios: LEVEL_2_SCENARIOS, passMin: 5, badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/30' },
+      { level: 3, name: 'Level 3: Ultra-Hard', scenarios: LEVEL_3_SCENARIOS, passMin: 5, badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-500/30' }
+    ];
+
+    // Local Storage Key
+    const HIGH_SCORE_KEY = 'nighthade_scam_spotter_2026_highscore';
+
+    // App State
+    let state = {
+      levelIndex: 0,
+      index: 0,
+      levelScore: 0,
+      totalScore: 0,
+      totalAnswered: 0,
+      streak: 0,
+      bestStreak: 0,
+      answeredCurrent: false,
+      missed: [],
+      highScore: 0
+    };
+
+    function getCurrentLevel() {
+      return LEVELS[state.levelIndex];
+    }
+
+    function getCurrentScenario() {
+      return getCurrentLevel().scenarios[state.index];
+    }
+
+    // DOM References
+    const screenIntro = document.getElementById('screenIntro');
+    const screenQuiz = document.getElementById('screenQuiz');
+    const screenResults = document.getElementById('screenResults');
+    const screenLevelUp = document.getElementById('screenLevelUp');
+
+    const headerHighScore = document.getElementById('headerHighScore');
+    const levelBadge = document.getElementById('levelBadge');
+    const progressLabel = document.getElementById('progressLabel');
+    const progressBar = document.getElementById('progressBar');
+    const liveScore = document.getElementById('liveScore');
+    const streakBadge = document.getElementById('streakBadge');
+
+    const quizCard = document.getElementById('quizCard');
+    const cardIcon = document.getElementById('cardIcon');
+    const cardChannel = document.getElementById('cardChannel');
+    const cardSender = document.getElementById('cardSender');
+    const cardTime = document.getElementById('cardTime');
+    const voiceWaveform = document.getElementById('voiceWaveform');
+    const cardMessage = document.getElementById('cardMessage');
+    const linkBox = document.getElementById('linkBox');
+    const linkText = document.getElementById('linkText');
+
+    const stampScam = document.getElementById('stampScam');
+    const stampSafe = document.getElementById('stampSafe');
+
+    const decisionControls = document.getElementById('decisionControls');
+    const feedbackPanel = document.getElementById('feedbackPanel');
+    const feedbackIcon = document.getElementById('feedbackIcon');
+    const feedbackVerdict = document.getElementById('feedbackVerdict');
+    const feedbackTruth = document.getElementById('feedbackTruth');
+    const feedbackCategory = document.getElementById('feedbackCategory');
+    const feedbackExplanation = document.getElementById('feedbackExplanation');
+    const feedbackFlags = document.getElementById('feedbackFlags');
+
+    const btnStart = document.getElementById('btnStart');
+    const btnScam = document.getElementById('btnScam');
+    const btnSafe = document.getElementById('btnSafe');
+    const btnNext = document.getElementById('btnNext');
+    const btnRestart = document.getElementById('btnRestart');
+    const btnShare = document.getElementById('btnShare');
+    const btnContinueLevel = document.getElementById('btnContinueLevel');
+
+    const toast = document.getElementById('toast');
+    const toastText = document.getElementById('toastText');
+
+    // Load saved high score from localStorage
+    function loadHighScore() {
+      try {
+        const saved = parseInt(localStorage.getItem(HIGH_SCORE_KEY), 10);
+        if (!isNaN(saved) && saved >= 0 && saved <= 100) {
+          state.highScore = saved;
+        }
+      } catch (e) {
+        state.highScore = 0;
+      }
+      headerHighScore.textContent = state.highScore + '%';
+    }
+
+    function saveHighScore(percent) {
+      if (percent > state.highScore) {
+        state.highScore = percent;
+        try {
+          localStorage.setItem(HIGH_SCORE_KEY, String(percent));
+        } catch (e) { /* Ignore storage quota errors */ }
+        headerHighScore.textContent = state.highScore + '%';
+      }
+    }
+
+    // Show non-blocking toast notification
+    let toastTimer = null;
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    // Transition helpers
+    function showScreen(screen) {
+      [screenIntro, screenQuiz, screenResults, screenLevelUp].forEach(s => {
+        s.classList.add('hidden');
+        s.classList.remove('flex');
+      });
+      screen.classList.remove('hidden');
+      if (screen === screenQuiz) screen.classList.add('flex');
+    }
+
+    function startQuiz() {
+      state.levelIndex = 0;
+      state.index = 0;
+      state.levelScore = 0;
+      state.totalScore = 0;
+      state.totalAnswered = 0;
+      state.streak = 0;
+      state.bestStreak = 0;
+      state.missed = [];
+      state.answeredCurrent = false;
+      showScreen(screenQuiz);
+      renderCard();
+    }
+
+    function renderCard() {
+      const lvl = getCurrentLevel();
+      const item = getCurrentScenario();
+      state.answeredCurrent = false;
+
+      // Reset card transform & stamps
+      quizCard.classList.remove('swipe-left-out', 'swipe-right-out', 'dragging');
+      quizCard.style.transform = '';
+      stampScam.style.opacity = 0;
+      stampSafe.style.opacity = 0;
+
+      // Update header metrics
+      const total = lvl.scenarios.length;
+      levelBadge.textContent = `LVL ${lvl.level}`;
+      levelBadge.className = `px-2 py-0.5 rounded-md border font-bold tracking-wider ${lvl.badgeClass}`;
+      progressLabel.textContent = `CASE ${state.index + 1} OF ${total}`;
+      progressBar.style.width = `${((state.index + 1) / total) * 100}%`;
+      liveScore.textContent = `SCORE: ${state.totalScore}/${state.totalAnswered}`;
+
+      if (state.streak >= 2) {
+        streakBadge.classList.remove('hidden');
+        streakBadge.textContent = `🔥 ${state.streak} Streak`;
+      } else {
+        streakBadge.classList.add('hidden');
+      }
+
+      // Populate card content
+      cardIcon.textContent = item.icon;
+      cardChannel.textContent = item.channel;
+      cardSender.textContent = item.sender;
+      cardTime.textContent = item.time;
+      cardMessage.textContent = item.text;
+
+      if (item.isVoice) {
+        voiceWaveform.classList.remove('hidden');
+      } else {
+        voiceWaveform.classList.add('hidden');
+      }
+
+      if (item.link) {
+        linkBox.classList.remove('hidden');
+        linkText.textContent = item.link;
+      } else {
+        linkBox.classList.add('hidden');
+      }
+
+      // Show decision buttons, hide feedback
+      decisionControls.classList.remove('hidden');
+      feedbackPanel.classList.add('hidden');
+      btnNext.textContent = state.index === total - 1
+        ? (state.levelIndex < LEVELS.length - 1 ? 'Finish Level →' : 'View Final Score →')
+        : 'Next Case →';
+    }
+
+    function evaluateAnswer(userPickedScam) {
+      if (state.answeredCurrent) return;
+      state.answeredCurrent = true;
+
+      const item = getCurrentScenario();
+      const isCorrect = userPickedScam === item.isScam;
+
+      state.totalAnswered++;
+      if (isCorrect) {
+        state.levelScore++;
+        state.totalScore++;
+        state.streak++;
+        if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+      } else {
+        state.streak = 0;
+        state.missed.push({ ...item, levelNum: getCurrentLevel().level });
+      }
+
+      // Highlight red/green flags directly inside the card
+      cardMessage.innerHTML = item.highlightedText;
+      if (item.link && item.highlightedLink) {
+        linkText.innerHTML = item.highlightedLink;
+      }
+
+      // Show stamp briefly
+      stampScam.style.opacity = userPickedScam ? 0.9 : 0;
+      stampSafe.style.opacity = !userPickedScam ? 0.9 : 0;
+
+      // Update live score
+      liveScore.textContent = `SCORE: ${state.totalScore}/${state.totalAnswered}`;
+
+      // Configure Feedback Panel
+      decisionControls.classList.add('hidden');
+      feedbackPanel.classList.remove('hidden');
+
+      if (isCorrect) {
+        feedbackPanel.className = 'bg-slate-900 border-2 border-emerald-500/60 rounded-3xl p-5 shadow-2xl space-y-4';
+        feedbackIcon.className = 'w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl shrink-0';
+        feedbackIcon.textContent = '✓';
+        feedbackVerdict.textContent = 'Sharp Eye! Correct.';
+        feedbackVerdict.className = 'text-base sm:text-lg font-extrabold text-emerald-300';
+      } else {
+        feedbackPanel.className = 'bg-slate-900 border-2 border-rose-500/60 rounded-3xl p-5 shadow-2xl space-y-4';
+        feedbackIcon.className = 'w-10 h-10 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-xl shrink-0';
+        feedbackIcon.textContent = '!';
+        feedbackVerdict.textContent = 'Caught You! Missed It.';
+        feedbackVerdict.className = 'text-base sm:text-lg font-extrabold text-rose-300';
+      }
+
+      feedbackTruth.textContent = item.isScam ? 'VERDICT: SCAM / THREAT' : 'VERDICT: SAFE / LEGITIMATE';
+      feedbackCategory.textContent = item.category;
+      feedbackExplanation.textContent = item.explanation;
+
+      // Render forensic flag chips
+      feedbackFlags.innerHTML = '';
+      item.flags.forEach(flag => {
+        const chip = document.createElement('span');
+        chip.className = item.isScam
+          ? 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200'
+          : 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-200';
+        chip.textContent = (item.isScam ? '🚩 ' : '🛡️ ') + flag;
+        feedbackFlags.appendChild(chip);
+      });
+    }
+
+    function nextCard() {
+      const lvl = getCurrentLevel();
+      if (state.index < lvl.scenarios.length - 1) {
+        state.index++;
+        renderCard();
+      } else {
+        // Check if user qualifies for next level
+        const passed = state.levelScore >= lvl.passMin;
+        if (passed && state.levelIndex < LEVELS.length - 1) {
+          showLevelUp();
+        } else {
+          showResults();
+        }
+      }
+    }
+
+    function showLevelUp() {
+      const prevLvl = getCurrentLevel();
+      const nextLvl = LEVELS[state.levelIndex + 1];
+
+      document.getElementById('levelUpBadge').textContent = `Level ${prevLvl.level} Cleared!`;
+      document.getElementById('levelUpTitle').textContent = nextLvl.name;
+      document.getElementById('levelUpDesc').textContent = nextLvl.level === 2
+        ? 'Great instincts! You unlocked 7 harder scenarios featuring lookalike domains, CEO spear-phishing, and cloned voice notes.'
+        : 'Elite performance! You unlocked the final 5 ultra-hard 2026 threats: ClickFix malware, real-time deepfakes, and OAuth token phish.';
+      document.getElementById('levelUpPrevScore').textContent = `${state.levelScore}/${prevLvl.scenarios.length}`;
+      document.getElementById('levelUpNextCount').textContent = `${nextLvl.scenarios.length} Cases`;
+
+      showScreen(screenLevelUp);
+    }
+
+    function continueToNextLevel() {
+      state.levelIndex++;
+      state.index = 0;
+      state.levelScore = 0;
+      showScreen(screenQuiz);
+      renderCard();
+    }
+
+    function showResults() {
+      const total = state.totalAnswered || 1;
+      const percent = Math.round((state.totalScore / total) * 100);
+      saveHighScore(percent);
+
+      const maxLevelReached = getCurrentLevel().level;
+      let rank = 'Rookie Surfer';
+      if (maxLevelReached === 3 && state.levelScore >= 4) rank = 'Grandmaster Sentinel 🛡️';
+      else if (maxLevelReached === 3) rank = 'Ultra-Hard Challenger ⚡';
+      else if (maxLevelReached === 2) rank = 'Street-Smart Spotter 🔍';
+      else if (percent >= 75) rank = 'Sharp Defender 👀';
+
+      document.getElementById('resultRank').textContent = rank;
+      document.getElementById('resultSub').textContent = `Reached Level ${maxLevelReached}/3 • Accurately judged ${state.totalScore} out of ${total} scenarios.`;
+      document.getElementById('resultPercent').textContent = `${percent}%`;
+      document.getElementById('statCorrect').textContent = `${state.totalScore}/${total}`;
+      document.getElementById('statStreak').textContent = String(state.bestStreak);
+      document.getElementById('statHighScore').textContent = `${state.highScore}%`;
+
+      const missedBox = document.getElementById('missedSummaryBox');
+      const missedList = document.getElementById('missedList');
+      missedList.innerHTML = '';
+
+      if (state.missed.length > 0) {
+        missedBox.classList.remove('hidden');
+        state.missed.forEach(item => {
+          const li = document.createElement('li');
+          li.className = 'flex items-start gap-2 bg-slate-900/80 p-2.5 rounded-xl border border-slate-800';
+          li.innerHTML = `<span class="text-rose-400 font-bold shrink-0">•</span><span><strong class="text-slate-100">[L${item.levelNum}] ${item.channel} (${item.category}):</strong> Actually ${item.isScam ? '<span class="text-rose-400 font-semibold">SCAM</span>' : '<span class="text-emerald-400 font-semibold">SAFE</span>'}.</span>`;
+          missedList.appendChild(li);
+        });
+      } else {
+        missedBox.classList.add('hidden');
+      }
+
+      showScreen(screenResults);
+    }
+
+    function shareScore() {
+      const total = state.totalAnswered || 1;
+      const percent = Math.round((state.totalScore / total) * 100);
+      const maxLevelReached = getCurrentLevel().level;
+      const shareText = `🛡️ Scam & Deepfake Spotter (2026 Edition)\nReached Level ${maxLevelReached}/3 | Cyber Score: ${percent}% (${state.totalScore}/${total}) | Best Streak: ${state.bestStreak}\nDeveloped by Nighthade Labs (Open Innovation)`;
+
+      // Use document.execCommand('copy') for reliable iFrame support
+      const textarea = document.createElement('textarea');
+      textarea.value = shareText;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Cyber Score copied to clipboard!');
+      } catch (e) {
+        showToast('Could not copy automatically.');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // Touch / Pointer Swipe Support for the Quiz Card
+    let startX = 0;
+    let currentX = 0;
+    let isDragging = false;
+
+    function onDragStart(clientX) {
+      if (state.answeredCurrent) return;
+      isDragging = true;
+      startX = clientX;
+      currentX = 0;
+      quizCard.classList.add('dragging');
+    }
+
+    function onDragMove(clientX) {
+      if (!isDragging || state.answeredCurrent) return;
+      currentX = clientX - startX;
+      const rotate = currentX * 0.04;
+      quizCard.style.transform = `translateX(${currentX}px) rotate(${rotate}deg)`;
+
+      // Fade in stamps proportionally
+      const progress = Math.min(Math.abs(currentX) / 90, 1);
+      if (currentX < 0) {
+        stampScam.style.opacity = progress;
+        stampSafe.style.opacity = 0;
+      } else {
+        stampSafe.style.opacity = progress;
+        stampScam.style.opacity = 0;
+      }
+    }
+
+    function onDragEnd() {
+      if (!isDragging) return;
+      isDragging = false;
+      quizCard.classList.remove('dragging');
+
+      const threshold = 90;
+      if (currentX < -threshold) {
+        quizCard.style.transform = '';
+        evaluateAnswer(true); // Swipe Left = Scam
+      } else if (currentX > threshold) {
+        quizCard.style.transform = '';
+        evaluateAnswer(false); // Swipe Right = Safe
+      } else {
+        quizCard.style.transform = '';
+        stampScam.style.opacity = 0;
+        stampSafe.style.opacity = 0;
+      }
+    }
+
+    // Mouse events
+    quizCard.addEventListener('mousedown', e => onDragStart(e.clientX));
+    window.addEventListener('mousemove', e => onDragMove(e.clientX));
+    window.addEventListener('mouseup', () => onDragEnd());
+
+    // Touch events
+    quizCard.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) onDragStart(e.touches[0].clientX);
+    }, { passive: true });
+    quizCard.addEventListener('touchmove', e => {
+      if (e.touches.length === 1) onDragMove(e.touches[0].clientX);
+    }, { passive: true });
+    quizCard.addEventListener('touchend', () => onDragEnd());
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', e => {
+      if (screenQuiz.classList.contains('hidden')) return;
+      if (!state.answeredCurrent) {
+        if (e.key === 'ArrowLeft') evaluateAnswer(true);
+        if (e.key === 'ArrowRight') evaluateAnswer(false);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        nextCard();
+      }
+    });
+
+    // Button listeners
+    btnStart.addEventListener('click', startQuiz);
+    btnScam.addEventListener('click', () => evaluateAnswer(true));
+    btnSafe.addEventListener('click', () => evaluateAnswer(false));
+    btnNext.addEventListener('click', nextCard);
+    btnRestart.addEventListener('click', startQuiz);
+    btnShare.addEventListener('click', shareScore);
+    btnContinueLevel.addEventListener('click', continueToNextLevel);
+
+    // Initialize
+    loadHighScore();
+  </script>
+</body>
+</html>
